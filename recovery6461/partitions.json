@@ -1,0 +1,50 @@
+{
+ "note": "editable partition table used by src/atbm6461.py",
+ "partitions": {
+  "boot": {
+   "offset": 0,
+   "size": 53504,
+   "write": "rom",
+   "type": 7,
+   "note": "IVB 0x0-0xFFF + bootloader 0x1000-0xCFFF + boot_param 0xD000"
+  },
+  "gap1": {
+   "offset": 53504,
+   "size": 12032,
+   "note": "erased"
+  },
+  "code1": {
+   "offset": 65536,
+   "size": 196608,
+   "write": "boot",
+   "type": 1
+  },
+  "code2": {
+   "offset": 262144,
+   "size": 1834520,
+   "write": "boot",
+   "type": 4,
+   "note": "may overlap config by 0x218 bytes (layout ambiguity)"
+  },
+  "config": {
+   "offset": 2096128,
+   "size": 2560
+  },
+  "gap2": {
+   "offset": 2098688,
+   "size": 391680
+  },
+  "ota_code1": {
+   "offset": 2490368,
+   "size": 147456
+  },
+  "ota_code2": {
+   "offset": 2637824,
+   "size": 1556224
+  },
+  "tail": {
+   "offset": 4194048,
+   "size": 256
+  }
+ }
+}
