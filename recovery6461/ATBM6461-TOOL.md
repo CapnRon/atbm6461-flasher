@@ -271,11 +271,60 @@ clean stream from this tool.
 7. If only the boot region was restored (`--boot-only`), flash the app:
    `write --partition code1 --yes` then `write --partition code2 --yes`.
 
+## 11b. Firmware bundles and BLE (1.0.9u1 findings)
+
+The SoC rootfs carries `system/mcu_fw/mcu_fw.bin` (+ `mcu_fw.ini` with
+`VERSION=`), a bundle the camera's userspace updater can send to the MCU:
+
+```
+0x000  5a 47 f2 10          magic
+0x014  u32 le               compressed CODE1 size
+0x018  u32 le               compressed CODE2 size
+0x200  zlib                 CODE1 (196,608 B)
+...    zlib                 CODE2 (1,834,520 B), 0x200-aligned
+```
+
+`src/extract_mcu_bundle.py mcu_fw.bin OUTDIR` writes `code1.bin` / `code2.bin`
+ready for `write`. Verified: the 1.0.6u7 bundle extracts to exactly this
+camera's current images (md5 `a9c204e1…` / `3bfea557…`).
+
+Version comparison (1.0.9u1 vs 1.0.6u7): same image sizes; SDK 2.10
+(Apr 21 2026) vs 2.0.5 (Nov 10 2025). 1.0.9 adds, among ~600 changed
+strings:
+
+* **BLE HID mouse**: `AT+BLE_MOUSE_START`, `BLE_Mouse_Start!`,
+  `blemouse_tx_reset`, NimBLE 4.2 `hid_mouse_demo`, BLE version query
+  (`get-ble-version`), HCI tracing;
+* `AT+AJC_REBOOT_TEST`, `EN_FEM[%d]` (external front-end module enable);
+* a much larger AT set (210 commands: sockets, `AT+PING`, iperf, GPIO/I2C/
+  SPI, `AT+DTM_*`, `AT+FLASH_4M_TEST` — do not run that one).
+
+Flashing 1.0.9u1 CODE1+CODE2 works, but **WiFi provisioning breaks**: the
+MCU associates to the real SSID yet the 4-way handshake fails (`MIC fail`),
+because SDK 2.10 no longer accepts the credential message the SoC sends at
+boot. Provision the MCU directly once:
+
+```
+AT+WIFI_JOIN_AP=<ssid>,<psk>
+```
+
+It answers `+OK`, gets DHCP and the credentials are **stored in the MCU
+config** (survives cold boots; observed `WIFI_CONNECT_GOT_IP` with no MIC
+failures afterwards). Verified on 1.0.9u1: WiFi WPA2-PSK, HTTP :80 and SSH
+:22 open, RTSP 554 closed on that build; BLE starts advertising on
+`AT+BLE_MOUSE_START` (not auto-started at boot).
+
+Never commit a personal SSID/PSK: the config sector of a full dump contains
+them in clear.
+
 ## 12. State of the unit and open items
 
 * Camera operational after the recovery: bootloader, CODE1, CODE2 and config
   restored; **OTA areas and tail are erased** (chip erase) — a full-image
   `recover` restores them.
+* Now running **1.0.9u1** (BLE build) with WiFi manually provisioned; the
+  1.0.6u7 images remain in `recovery6461/fw_update1.bin`/`fw_update2.bin`
+  for an immediate revert.
 * Open questions:
   * meaning of frame header types `0x02/0x03/0x05/0x06`;
   * exact erase granularity of a type's first block (whole partition

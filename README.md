@@ -41,6 +41,7 @@ src/atbm6461_flash.py       earlier app-only flasher (kept, proven)
 src/rom_erase.py            captured vendor chip-erase sequence
 src/rom_flash_boot.py       type-7 boot-region writer (ROM mode)
 src/verify_bootloader.py    rmem readback compare
+src/extract_mcu_bundle.py   unpack system/mcu_fw/mcu_fw.bin to CODE1/CODE2
 src/relayset.py, relay.py   relay control used by --relay
 recovery6461/
   ATBM6461-TOOL.md          complete manual & reference
@@ -70,6 +71,14 @@ recovery6461/
   blank (re-run the write, do not power-cycle).
 * `recover` chip-erases the flash; it requires `--yes`.
 * Keep the images in `recovery6461/` as your recovery set.
+
+## Firmware versions
+
+1.0.6u7 is the stock build; 1.0.9u1 (SDK 2.10) adds a BLE HID mouse and a
+larger AT set. The newer build needs one-time manual WiFi provisioning
+(`AT+WIFI_JOIN_AP=<ssid>,<psk>`) because its SoC credential path differs;
+the credentials then persist in the MCU config. Never commit personal
+credentials — full dumps contain them in clear.
 
 ## Documentation
 
