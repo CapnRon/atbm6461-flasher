@@ -45,6 +45,7 @@ src/rom_erase.py            captured vendor chip-erase sequence
 src/rom_flash_boot.py       type-7 boot-region writer (ROM mode)
 src/verify_bootloader.py    rmem readback compare
 src/extract_mcu_bundle.py   unpack system/mcu_fw/mcu_fw.bin to CODE1/CODE2
+src/ble_smartcfg.py        BLE SmartConfig provisioner (recovered protocol)
 src/relayset.py, relay.py   relay control used by --relay
 recovery6461/
   ATBM6461-TOOL.md          complete manual & reference
@@ -83,6 +84,12 @@ larger AT set. The newer build needs one-time manual WiFi provisioning
 (`AT+WIFI_JOIN_AP=<ssid>,<psk>`) because its SoC credential path differs;
 the credentials then persist in the MCU config. Never commit personal
 credentials — full dumps contain them in clear.
+
+## BLE provisioning
+
+`recovery6461/BLE-PROVISIONING.md` documents the 0xFAC1 service, the frame
+format recovered from the Septekon app and `src/ble_smartcfg.py`. Wired
+provisioning (`provision`) is the reliable path today.
 
 ## Documentation
 
