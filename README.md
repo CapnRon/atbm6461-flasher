@@ -19,6 +19,9 @@ python3 src/atbm6461.py dump  --partition boot --out boot.bin
 python3 src/atbm6461.py verify --partition boot --in recovery6461/boot_image_full.bin
 python3 src/atbm6461.py write --partition code1 --yes
 
+# Fresh flash / new network: set MCU WiFi credentials (app must be running)
+python3 src/atbm6461.py provision --ssid <name> --psk <pass> --disconnect
+
 # ROM mode (BOOT_SEL grounded low through power-on): restore everything
 python3 src/atbm6461.py recover --yes
 ```
@@ -62,6 +65,7 @@ recovery6461/
 | dump full / partition / range | Boot | ~3.7 KB/s (4 MB ≈ 19 min) |
 | verify against a file | Boot | byte compare with first-diff report |
 | write CODE1 / CODE2 | Boot | 4 KB blocks, ~10 KB/s, full-partition only |
+| provision WiFi | app | `AT+WIFI_JOIN_AP`, persists in MCU config |
 | chip erase + full-image write | ROM | restores bootloader/app/config/OTA/tail |
 
 ## Safety

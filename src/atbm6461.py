@@ -547,6 +547,57 @@ def cmd_verify(args):
     return 5
 
 
+def cmd_provision(args):
+    """Set WiFi credentials on the running app (AT+WIFI_JOIN_AP)."""
+    link = Link(args.port)
+    link.drain(0.3)
+    link.safe_write(b"AT+GET_VER\r")
+    probe = link.read(1.0)
+    if b"Unknown cmd" in probe and b"ATBM" not in probe:
+        print("ERROR: no AT console (bootloader?). Power-cycle to the app.",
+              file=sys.stderr)
+        return 2
+    print(f"provisioning SSID {args.ssid!r} (PSK hidden)")
+
+    if args.disconnect:
+        link.safe_write(b"AT+WIFI_DISCONNECT\r")
+        link.read(1.5)
+
+    link.safe_write(f"AT+WIFI_JOIN_AP={args.ssid},{args.psk}\r".encode())
+    buf = b""
+    connected = False
+    badkey = False
+    t0 = time.time()
+    while time.time() - t0 < args.wait:
+        chunk = link.read(0.2)
+        if chunk:
+            buf += chunk
+        if b"WIFI_CONNECT_GOT_IP" in buf or b"dhcp: IP:" in buf:
+            connected = True
+            break
+        if b"MIC fail" in buf:
+            badkey = True
+            break
+        if b"Unknown cmd" in buf:
+            break
+    link.safe_write(b"AT+WIFI_STATUS\r")
+    status = link.read(1.5).decode("latin1")
+    link.close()
+
+    for line in status.splitlines():
+        if any(k in line for k in ("STA mode", "mac", "status", "ssid", "bssid",
+                                   "channel", "enctype")):
+            print("  " + line.strip())
+    if connected:
+        print("provisioned and connected")
+        return 0
+    if badkey:
+        print("ERROR: join rejected (MIC fail) - wrong PSK?", file=sys.stderr)
+        return 3
+    print("ERROR: did not connect", file=sys.stderr)
+    return 4
+
+
 def cmd_write(args):
     table = load_partitions()
     p = partition(args.partition, table)
@@ -625,6 +676,13 @@ def main():
     p.add_argument("--length", type=lambda x: int(x, 0))
     p.add_argument("--in", dest="infile", required=True)
     p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("provision", parents=[common],
+                       help="set WiFi credentials on the running app")
+    p.add_argument("--ssid", required=True)
+    p.add_argument("--psk", required=True)
+    p.add_argument("--disconnect", action="store_true")
+    p.set_defaults(func=cmd_provision)
 
     p = sub.add_parser("write", parents=[common], help="write an application partition")
     p.add_argument("--partition", required=True)

@@ -317,6 +317,43 @@ failures afterwards). Verified on 1.0.9u1: WiFi WPA2-PSK, HTTP :80 and SSH
 Never commit a personal SSID/PSK: the config sector of a full dump contains
 them in clear.
 
+## 11c. WiFi provisioning (fresh flash)
+
+The MCU keeps its WiFi credentials in its own config. Three ways to set them:
+
+**Wired (recommended, any build with the AT console):**
+
+```
+python3 src/atbm6461.py provision --ssid <name> --psk <pass> --disconnect
+```
+
+It issues `AT+WIFI_JOIN_AP=<ssid>,<psk>`, waits for `WIFI_CONNECT_GOT_IP`,
+prints `AT+WIFI_STATUS`, and reports `MIC fail` as a wrong-PSK error. The
+credentials persist across cold boots. No boot mode needed — the app must be
+running. (The console echoes the command, so keep the terminal private; never
+commit credentials.)
+
+**BLE SmartConfig (vendor app):** the BLE application in 1.0.9u1 is
+`ble_smart_cfg` (source path `…/nimble_v42/user_app/ble_smart_cfg/`), with
+`ble_smart_info.step`, `BLE_SMART_CFG_STATUS_BUSY`, `ble notify ok`,
+`ssid %s ssid_len %d passwd %s pwdlen %d,key_mgmt %d`, `WIFI connect ok!!!`
+and `ble_name:%s`. So the phone can push SSID/PSK over a GATT characteristic.
+`AT+BLE_SMT_START` is the mode entry; our console logs flood with
+`LMACtoUMAC_CopySdiot too many bug` in that state, and the GATT service UUID
+and framing still need to be extracted or taken from the vendor app.
+
+**WiFi SmartConfig (vendor app):** `AT+SMART_CFG_START` disconnects WiFi and
+scans channels 1–13 for the SmartConfig frames (`START_SMARTCONFIG scan`);
+`AT+SMART_CFG_STOP` returns to normal. Needs a compatible phone app.
+
+The HID mouse (`AT+BLE_MOUSE_START`, NimBLE `hid_mouse_demo`) is an SDK demo
+compiled into the BLE app tree, not the provisioning path — it is what the
+vendor used to bring the BLE stack up.
+
+On a fresh flash: with 1.0.6u7 the SoC provisions the MCU automatically over
+the WSM interface; with 1.0.9u1 that message is incompatible (SDK 2.10), so
+use `provision` (wired) once.
+
 ## 12. State of the unit and open items
 
 * Camera operational after the recovery: bootloader, CODE1, CODE2 and config
