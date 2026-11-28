@@ -19,7 +19,7 @@ import argparse
 import asyncio
 import sys
 
-from bleak import BleakClient
+from bleak import BleakClient, BleakScanner
 
 WRITE = "0000fac2-0000-1000-8000-00805f9b34fb"
 NOTIFY = "0000fac3-0000-1000-8000-00805f9b34fb"
@@ -41,6 +41,55 @@ def field_packets(seq: int, payload: bytes, ftype: int, idx_base: int):
                           total & 0xFF, idx & 0xFF]) + chunk)
         seq = (seq + 1) & 0xFF
     return out, seq
+
+
+def build_frames(ssid: str, psk: str, language: str, region: str,
+                 idx_base: int = 1, pwd_base: int = 0):
+    frames = []
+    seq = 1
+    frames.append(bytes([0, seq, 0, 0x11]))
+    seq = (seq + 1) & 0xFF
+    ssid_pkts, seq = field_packets(seq, ssid.encode(), 1, idx_base)
+    frames += ssid_pkts
+    frames.append(bytes([0, seq, 0, 2]))
+    seq = (seq + 1) & 0xFF
+    pwd_pkts, seq = field_packets(seq, psk.encode(), 2, pwd_base)
+    frames += pwd_pkts
+    lang_pkts, seq = field_packets(seq, language.encode(), 4, 0)
+    frames += lang_pkts
+    region_pkts, seq = field_packets(seq, region.encode(), 5, 0)
+    frames += region_pkts
+    frames.append(bytes([1, seq, 0, 0xEE]))
+    return frames
+
+
+async def provision(addr: str, ssid: str, psk: str, language: str = "en",
+                    region: str = "US", delay: float = 0.3,
+                    listen: float = 6.0, quiet: bool = False):
+    frames = build_frames(ssid, psk, language, region)
+    acks = []
+    async with BleakClient(addr, timeout=20.0) as client:
+        def cb(_c, data: bytearray):
+            acks.append(bytes(data))
+
+        await client.start_notify(NOTIFY, cb)
+        for f in frames:
+            if not quiet:
+                print("  tx:", f.hex(" "))
+            await client.write_gatt_char(WRITE, f, response=True)
+            await asyncio.sleep(delay)
+        await asyncio.sleep(listen)
+        await client.stop_notify(NOTIFY)
+    return frames, acks
+
+
+async def find_device(timeout: float = 10.0):
+    devices = await BleakScanner.discover(timeout=timeout, return_adv=True)
+    for dev, adv in devices.values():
+        if any(u.lower().startswith("0000fac1") for u in adv.service_uuids) or \
+                (dev.name or "").lower() == "altobeam":
+            return dev.address
+    return None
 
 
 async def main() -> int:

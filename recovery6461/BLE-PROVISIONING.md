@@ -44,13 +44,35 @@ end      [1, seq, 0, 0xEE]
 Ack: the MCU notifies `[flag, seq, 0, type, 0x00]` for every packet
 (status 0). Observed for all of the above frames.
 
-## Status on this unit
+## Status: VERIFIED WORKING
 
-Frames are accepted (status 0) but the credentials are **not applied** while
-the MCU is already provisioned (`ble_smart_info.step >= BUSY` guard in the
-firmware). `AT+RESTORE` / `AT+FLASH_CONFIG_RESET` do not reliably clear the
-stored SSID, so a true fresh-config test still needs the config sector
-(0x1FFC00–0x200600) blanked — possible in ROM mode with a type-7 write.
+The credentials are applied when the MCU is **not already provisioned**
+(firmware guard `ble_smart_info.step >= BUSY`).
+
+Fresh state without ROM mode:
+
+```
+AT+FLASH_CONFIG_RESET       # clears stored WiFi (SSID becomes wifi_atbm)
+AT+REBOOT
+```
+
+After that, `AT+BLE_SMT_START` + the frames above provision the camera over
+BLE; verified: 7 frames -> 7 ACKs -> `status connect, ssid nighthawk`,
+persisting across cold boots (3/3 pings after power cycle).
+
+End-to-end command:
+
+```
+python3 src/atbm6461.py ble-provision --ssid <name> --psk <pass> --yes
+```
+
+It resets the config over UART, starts SmartConfig, discovers the device by
+service 0xFAC1 / name AltoBeam, sends the frames, and verifies
+`AT+WIFI_STATUS` (use `--no-reset` when the MCU is already fresh).
+
+A SoC-side "reset WiFi" button/UI ends in exactly these two commands — the
+SoC driver (`atbm6461_wifi_sdio`) carries the `AT+RESTORE` /
+`AT+FLASH_CONFIG_RESET` strings and issues them over WSM to the MCU.
 
 Wired provisioning remains the reliable path:
 `atbm6461.py provision --ssid … --psk …` (`AT+WIFI_JOIN_AP`).

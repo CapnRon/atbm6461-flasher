@@ -598,6 +598,78 @@ def cmd_provision(args):
     return 4
 
 
+def cmd_ble_provision(args):
+    """Provision WiFi over BLE SmartConfig (needs bleak + a BLE adapter)."""
+    if not args.yes:
+        print("refusing without --yes (this resets the stored WiFi config)")
+        return 2
+    try:
+        import asyncio
+        import ble_smartcfg
+    except ImportError as e:
+        print(f"ERROR: {e} (pip install bleak)", file=sys.stderr)
+        return 2
+
+    if args.reset:
+        print("resetting stored WiFi config (AT+FLASH_CONFIG_RESET + reboot)...")
+        s = serial.Serial(args.port, 115200, timeout=0.3)
+        s.write(b"AT+FLASH_CONFIG_RESET\r")
+        s.flush()
+        time.sleep(1.0)
+        s.write(b"AT+REBOOT\r")
+        s.flush()
+        time.sleep(0.3)
+        s.close()
+        time.sleep(12)
+
+    print("starting BLE smart-config mode...")
+    s = serial.Serial(args.port, 115200, timeout=0.3)
+    s.reset_input_buffer()
+    s.write(b"AT+BLE_SMT_START\r")
+    s.flush()
+    time.sleep(0.8)
+    s.close()
+
+    addr = args.addr
+    if not addr:
+        addr = asyncio.run(ble_smartcfg.find_device(10.0))
+    if not addr:
+        print("ERROR: BLE device not found (name AltoBeam, service 0xFAC1)",
+              file=sys.stderr)
+        return 3
+    print(f"provisioning via BLE at {addr}")
+    frames, acks = asyncio.run(ble_smartcfg.provision(
+        addr, args.ssid, args.psk, args.language, args.region,
+        delay=args.delay, listen=args.listen))
+    print(f"sent {len(frames)} frames, {len(acks)} ack(s)")
+    if not acks:
+        print("ERROR: no ACKs from the device", file=sys.stderr)
+        return 4
+
+    print("waiting for the MCU to join...")
+    deadline = time.time() + args.wait
+    while time.time() < deadline:
+        s = serial.Serial(args.port, 115200, timeout=0.3)
+        s.reset_input_buffer()
+        s.write(b"AT+WIFI_STATUS\r")
+        s.flush()
+        b = b""
+        t = time.time()
+        while time.time() - t < 1.5:
+            b += s.read(s.in_waiting or 1)
+        s.close()
+        txt = b.decode("latin1")
+        lines = [l.strip() for l in txt.splitlines()
+                 if "status" in l or "ssid" in l]
+        if "connect]" in txt and args.ssid in txt:
+            print("  " + "\n  ".join(lines))
+            print("provisioned and connected over BLE")
+            return 0
+        time.sleep(2)
+    print("ERROR: did not connect in time", file=sys.stderr)
+    return 5
+
+
 def cmd_write(args):
     table = load_partitions()
     p = partition(args.partition, table)
@@ -683,6 +755,19 @@ def main():
     p.add_argument("--psk", required=True)
     p.add_argument("--disconnect", action="store_true")
     p.set_defaults(func=cmd_provision)
+
+    p = sub.add_parser("ble-provision", parents=[common],
+                       help="provision WiFi over BLE SmartConfig")
+    p.add_argument("--ssid", required=True)
+    p.add_argument("--psk", required=True)
+    p.add_argument("--addr")
+    p.add_argument("--language", default="en")
+    p.add_argument("--region", default="US")
+    p.add_argument("--no-reset", dest="reset", action="store_false")
+    p.add_argument("--delay", type=float, default=0.3)
+    p.add_argument("--listen", type=float, default=6.0)
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_ble_provision)
 
     p = sub.add_parser("write", parents=[common], help="write an application partition")
     p.add_argument("--partition", required=True)

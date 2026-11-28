@@ -11,7 +11,7 @@ sequence and the full-flash (one-bin) write path.
 ## Quick start
 
 ```bash
-pip install pyserial
+pip install pyserial bleak
 
 # Boot mode: inspect / dump / verify / flash the application
 python3 src/atbm6461.py info
@@ -21,6 +21,7 @@ python3 src/atbm6461.py write --partition code1 --yes
 
 # Fresh flash / new network: set MCU WiFi credentials (app must be running)
 python3 src/atbm6461.py provision --ssid <name> --psk <pass> --disconnect
+python3 src/atbm6461.py ble-provision --ssid <name> --psk <pass> --yes   # over BLE
 
 # ROM mode (BOOT_SEL grounded low through power-on): restore everything
 python3 src/atbm6461.py recover --yes
@@ -87,9 +88,10 @@ credentials — full dumps contain them in clear.
 
 ## BLE provisioning
 
-`recovery6461/BLE-PROVISIONING.md` documents the 0xFAC1 service, the frame
-format recovered from the Septekon app and `src/ble_smartcfg.py`. Wired
-provisioning (`provision`) is the reliable path today.
+Verified working: `ble-provision` resets the stored WiFi
+(`AT+FLASH_CONFIG_RESET` + reboot), starts BLE SmartConfig, sends the frames
+recovered from the Septekon app and verifies the join. See
+`recovery6461/BLE-PROVISIONING.md`.
 
 ## Documentation
 
